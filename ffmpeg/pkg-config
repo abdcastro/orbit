@@ -1,0 +1,51 @@
+#!/usr/bin/python3 -I
+# Just enough pkg-config for building ffmpeg against the static libraries in $PKG_CONFIG_LIBDIR.
+import os, re, sys
+libdir = os.environ["PKG_CONFIG_LIBDIR"]
+args, names, flags = sys.argv[1:], [], set()
+if "--version" in args: print("2.0.0"); sys.exit(0)
+if any(a.startswith("--atleast-pkgconfig-version") for a in args): sys.exit(0)
+for a in args:
+    (flags.add(a) if a.startswith("--") else names.append(a))
+def load(name):
+    path = os.path.join(libdir, name + ".pc")
+    if not os.path.exists(path): print(f"Package {name} not found", file=sys.stderr); sys.exit(1)
+    v, f = {}, {}
+    for line in open(path):
+        line = line.split("#")[0].strip()
+        m = re.match(r"^(\w+)\s*=\s*(.*)$", line)
+        if m: v[m[1]] = m[2]; continue
+        m = re.match(r"^([\w.]+)\s*:\s*(.*)$", line)
+        if m: f[m[1]] = m[2]
+    def ex(s):
+        while True:
+            n = re.sub(r"\$\{(\w+)\}", lambda m: v.get(m[1], ""), s)
+            if n == s: return n
+            s = n
+    return {k: ex(x) for k, x in v.items()}, {k: ex(x) for k, x in f.items()}
+def vt(s): return [int(x) for x in re.findall(r"\d+", s)]
+toks = re.findall(r">=|<=|=|>|<|[^\s,<>=]+", " ".join(names))
+pkgs, i = [], 0
+while i < len(toks):
+    if i + 2 < len(toks) and toks[i+1] in (">=", "<=", "=", ">", "<"):
+        pkgs.append((toks[i], toks[i+1], toks[i+2])); i += 3
+    else: pkgs.append((toks[i], None, None)); i += 1
+cf, lb, seen = [], [], set()
+def add(n):
+    if n in seen: return
+    seen.add(n); _, f = load(n)
+    cf.extend(f.get("Cflags", "").split()); lb.extend((f.get("Libs", "") + " " + f.get("Libs.private", "")).split())
+    for r in re.findall(r"([A-Za-z][\w.+-]*)", re.sub(r"[<>=]+\s*[\d.]+", "", f.get("Requires", "") + " " + f.get("Requires.private", ""))): add(r)
+for n, op, want in pkgs:
+    v, f = load(n)
+    if op:
+        a, b = vt(f["Version"]), vt(want)
+        if not {">=": a >= b, "<=": a <= b, "=": a == b, ">": a > b, "<": a < b}[op]: sys.exit(1)
+    if "--modversion" in flags: print(f["Version"])
+    for x in flags:
+        if x.startswith("--variable="): print(v.get(x.split("=", 1)[1], ""))
+    add(n)
+out = []
+if "--cflags" in flags: out += cf
+if "--libs" in flags: out += lb
+if out: print(" ".join(out))
