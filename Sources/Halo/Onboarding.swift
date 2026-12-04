@@ -6,6 +6,8 @@ import ApplicationServices
 final class OnboardingState: ObservableObject {
     @Published var accessibility = AXIsProcessTrusted()
     @Published var automation = false
+    /// Close by itself once both are allowed, but only if one was missing when the window opened.
+    var closeWhenDone = false
 }
 
 @MainActor
@@ -25,6 +27,8 @@ final class OnboardingController {
             w.titleVisibility = .hidden
             w.isMovableByWindowBackground = true
             w.isReleasedWhenClosed = false
+            // Open on the desktop in use, even over an app in full screen.
+            w.collectionBehavior = [.moveToActiveSpace, .fullScreenAuxiliary]
             w.backgroundColor = .black
             w.appearance = NSAppearance(named: .darkAqua)
             w.contentView = host
@@ -37,7 +41,11 @@ final class OnboardingController {
     }
 
     private func refreshAutomation() {
-        Permissions.checkAutomation { [weak self] granted in self?.state.automation = granted }
+        Permissions.checkAutomation { [weak self] granted in
+            guard let s = self?.state else { return }
+            s.closeWhenDone = !(s.accessibility && granted)
+            s.automation = granted
+        }
     }
 
     private func requestAutomation() {
@@ -73,7 +81,7 @@ struct OnboardingView: View {
         .environment(\.colorScheme, .dark)
         // Once both are granted, the window has done its job.
         .onChange(of: state.accessibility && state.automation) { _, done in
-            if done { DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { close() } }
+            if done && state.closeWhenDone { DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { close() } }
         }
     }
 }

@@ -101,11 +101,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             return
         }
 
+        // Another copy is already running (say, one from the disk image and one from Applications):
+        // ask it to show its window, and quit.
         let me = NSRunningApplication.current
         if NSRunningApplication.runningApplications(withBundleIdentifier: Bundle.main.bundleIdentifier ?? "mx.astraea.orbit")
             .contains(where: { $0.processIdentifier != me.processIdentifier }) {
+            DistributedNotificationCenter.default().postNotificationName(Self.showWindow, object: nil, deliverImmediately: true)
             NSApp.terminate(nil)
             return
+        }
+        DistributedNotificationCenter.default().addObserver(forName: Self.showWindow, object: nil, queue: .main) { _ in
+            MainActor.assumeIsolated { self.showOnboarding() }
         }
 
         MediaCapabilities.warmUp()
@@ -128,8 +134,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { TouchTapDetector.shared.start() }
         }
 
+        // The permissions window opens the first time Orbit runs, whenever a permission is missing,
+        // and each time Orbit is opened again while it's running (see applicationShouldHandleReopen).
+        let firstRun = !UserDefaults.standard.bool(forKey: "shownPermissions")
+        UserDefaults.standard.set(true, forKey: "shownPermissions")
         if AXIsProcessTrusted() {
             ClickMonitor.shared.start()
+            if firstRun { showOnboarding() }
             Permissions.checkAutomation { granted in
                 if !granted { self.showOnboarding() }
             }
@@ -137,6 +148,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             showOnboarding()
         }
         watchTrust()
+    }
+
+    static let showWindow = Notification.Name("mx.astraea.orbit.show-permissions")
+
+    /// Opening Orbit again (Finder, Launchpad, Spotlight) while it runs in the menu bar shows its window.
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        showOnboarding()
+        return false
     }
 
     private func watchTrust() {

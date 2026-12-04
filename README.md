@@ -156,7 +156,7 @@ notarized DMG instead.
 SIGN_ID="Developer ID Application: … (TEAMID)" NOTARY_PROFILE=astraea VERSION=1.0 zsh release.sh
 ```
 
-That gives `build/Astraea-Orbit.dmg`, a universal (Apple silicon + Intel) app with the hardened
+That gives `build/Astraea-Orbit.dmg` (its window is laid out by `dmg/make-dmg.sh`, which asks Finder to save it), a universal (Apple silicon + Intel) app with the hardened
 runtime and the Apple Events entitlement. Without `SIGN_ID`, `release.sh` makes a test DMG
 that only opens on this Mac.
 

@@ -41,12 +41,7 @@ if [[ -n ${SIGN_ID:-} && -n ${NOTARY_PROFILE:-} ]]; then
     xcrun stapler staple "$APP"
 fi
 
-STAGE=$(mktemp -d)
-ditto "$APP" "$STAGE/Orbit.app"
-ln -s /Applications "$STAGE/Applications"
-rm -f "$DMG"
-hdiutil create -quiet -volname "Astraea Orbit" -srcfolder "$STAGE" -fs HFS+ -format UDZO "$DMG"
-rm -rf "${STAGE:?}"
+zsh dmg/make-dmg.sh "$APP" "$DMG"   # the window with the arrow to Applications
 
 if [[ -z ${SIGN_ID:-} ]]; then
     echo "Made $PWD/$DMG (unsigned test build: other Macs will refuse to open it)"
